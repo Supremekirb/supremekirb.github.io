@@ -54,7 +54,7 @@ This method implicitly solves a lot of problems:
 - New code on the sound driver side is minimal. We don't have to keep track of when a beat happens if it's a part of the song bytecode.
 - We don't have to do a lot of really annoying non-integer math in 6502/65816 assembly! Yay! I just wrote a little Python script to get the right value, which then also goes in the song bytecode as the argument of that unused command.
 - Tempo changes are trivial; just put the right "time to next beat" value in the song.
-- Desync is one frame every few beats depending on tempo, and then gets immediately corrected. In other words, the beat is reset when the temporary timer is either at 1 (most of the time) or 0 (only occasionally). I compensated for this in the input window stuff, so it has no bearing on gameplay.
+- Desync is one frame every few beats depending on tempo, and then gets immediately corrected.[^3] In other words, the beat is reset when the temporary timer is either at 1 (most of the time) or 0 (only occasionally). I compensated for this in the input window stuff, so it has no bearing on gameplay.
 
 Although it is progressive instead of based on an absolute time value, so long as the CPU doesn't miss ticking for a whole beat, there's no risk of going out of sync.
 
@@ -139,5 +139,3 @@ Since it was all for a jam and I didn't have a lot of time, I tried not to let m
 [^3]: Not counting lag frames on the CPU side, although I made sure there were none of those anyway. You could probably put the tick logic in the frame interrupt and reduce this problem even further, but I didn't want to mess with that. Also: the simultaneous-read/write corruption I mentioned earlier ORs the old and new read values together, so if that were to happen it would be corrected in the next frame.
 
 [^4]: To be clear, that doesn't mean we have a 14-frame window of good inputs, it just means we have a 14-frame window where expected inputs get consumed. In that window there's "too early", "too late", "OK", and "ace" values.
-
-[^5]: Well, kind of. I did have to edit some things to change which audio channels get set to what volumes, but it was a tiny change.
