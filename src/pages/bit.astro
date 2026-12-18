@@ -6,7 +6,9 @@ import GalleryGrid from "/src/components/GalleryGrid.astro"
 import GalleryItem from "/src/components/GalleryItem.astro"
 ---
 <StandardLayout title="•Dragon!!!!!!!!!!!!!!!!!!">
-    <div id="expandimg" />
+    <div id="expandimg">
+        <img id="expandimgbg">
+    </div>
     <LilBox legend="Dragon time" hgrow>
         <h1>Bit</h1>
         <em>(they/them)</em>
@@ -19,6 +21,11 @@ import GalleryItem from "/src/components/GalleryItem.astro"
         <p>Hover over an image to see details and click to expand it. Ordered from newest to oldest, and not exhaustive!</p>
         <noscript>JS must be enabled to expand images!</noscript>
         <GalleryGrid>
+            <GalleryItem src="/images/gayass-derg/mae-small.png" bigsrc="/images/gayass-derg/mae.png" artist="chalkmuncher" url="https://chalksmalkzone.neocities.org/" comment="Gift" />
+            <GalleryItem src="/images/gayass-derg/monochristmas.png" artist="TheMonHub" url="https://themonhub.net/" comment="Christmas YCH" />
+            <GalleryItem src="/images/gayass-derg/ghostsaltcard.png" artist="GhostSalt" url="https://phantastic.me" comment="Gift" />
+            <GalleryItem src="/images/gayass-derg/auroraboros.png" artist="auroraboros" url="https://itaku.ee/profile/auroraboros" comment="Gift" />
+            <GalleryItem src="/images/gayass-derg/tattersknight.png" artist="TattersTheBat" url="https://bsky.app/profile/did:plc:md23mdysccgc3xqsg3nni7zf" comment="Mystery costume YCH" />
             <GalleryItem src="/images/gayass-derg/neckfluff.png" artist="me" />
             <GalleryItem src="/images/gayass-derg/aura.png" artist="me" comment="Drawover" />
             <GalleryItem src="/images/gayass-derg/goodra.png" artist="circlegirl" url="https://tumblr.com/circlegirl" comment="Commissioned" />
@@ -45,22 +52,28 @@ import GalleryItem from "/src/components/GalleryItem.astro"
     left: 0;
     width: 100vw;
     height: 100vh;
-    background-size: contain;
-    background-repeat: no-repeat no-repeat;
-    background-position: center center;
     background-color: rgba(0, 0, 0, 0.7);
+    justify-content: center;
+    align-items: center;
+    user-select: none;
+}
+#expandimgbg {
+    max-width: 95%;
+    max-height: 95%;
+    margin: auto;
+    text-align: center;
 }
 </style>
 <script>
 const images = document.querySelectorAll(".gallery-item img")
-const expandimg = document.querySelector("#expandimg");
+const expandimg = document.getElementById("expandimg");
+const expandimgbg = document.getElementById("expandimgbg")
 
 images.forEach(img => {
   img.addEventListener('click', function () {
-    expandimg.style.backgroundImage = 'url(' + img.src + ')';
-    expandimg.style.display = 'block';
-  }
-  )
+    expandimgbg.src = img.dataset.bigsrc || img.src;
+    expandimg.style.display = 'flex';
+  })
 })
 
 expandimg.addEventListener('click', function () { this.style.display='none' } )

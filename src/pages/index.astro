@@ -6,6 +6,13 @@ import GalleryFlex from "/src/components/GalleryFlex.astro";
 import HoverImgLink from "/src/components/HoverImgLink.astro"
 import T88x31 from "/src/components/T88x31.astro"
 import RuleTitle from "/src/components/RuleTitle.astro"
+import NewsItem from "/src/components/NewsItem.astro"
+
+import { getCollection } from 'astro:content';
+const news = (await getCollection('news')).concat(await getCollection('blog')).sort(
+  (a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf()
+);
+
 ---
 <BaseLayout mainStyle="position: relative; z-index: 0;">
     <div slot="before-content">
@@ -63,16 +70,15 @@ import RuleTitle from "/src/components/RuleTitle.astro"
         </noscript>
     </LilBox>
     <LilBox hgrow legend="News">
-        <RuleTitle text="Games page!" />
-        <p>I added a page listing all (*some) of the released games and hacks I've made. You can even play some of them online. <a href="/games">Check it out!</a></p>
-        <RuleTitle text="Backend migration" />
-        <p>I've just finished recreating the site using Astro. Please let me know if anything is broken.</p>
-        <RuleTitle text="Online patcher" />
-        <p>You can now patch my ROM hacks directly on the site. Check it out <a href="/games/patcher">here</a>.</p>
-        <RuleTitle text="New design!" />
-        <p>The main page has had a little redesign. I hope you like it :3</p>
-        <RuleTitle text="BGR555 colour converter" />
-        <p>Added a new tool: <a href=tools/bgr555_converter>BGR555 colour converter</a>. This is for converting colours between modern formats and the Super NES hardware format.</p>
+        {news.map((item) => {
+        if (item.collection == "blog") {
+            return <NewsItem title=`Blog post: ${item.data.title}` date={item.data.pubDate.toISOString().split('T')[0]} url=`/blog/posts/${item.id}`>
+            <p>{item.data.description}</p>
+            </NewsItem>
+        } else {
+            return <NewsItem title={item.data.title} date={item.data.pubDate.toISOString().split('T')[0]} set:html={item.rendered.html} />
+        }
+        })}
     </LilBox>
 </BaseLayout>
 <script>

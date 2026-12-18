@@ -1,0 +1,143 @@
+---
+title: A Rhythm Game for the Console With No Rhythm Games
+description: A little writeup about how I made Kirb's Underwhelming Bowling
+pubDate: 2026-12-18
+---
+
+import CaptionedCode from "/src/components/CaptionedCode.astro";
+
+In late October, Starmen.net ran the 4th PK Hack Jank Jam. It's a little game jam for EarthBound(-series) hacking and we get about two weeks to make something. You can check out all the entries [here](https://forum.starmen.net/forum/Community/PKHack/Jank-Jam-4/page/1), and I have an online patcher for my entry [on this site](/games/patcher?patch=kirbs_underwhelming_bowling).
+
+I usually use these as an opportunity to do something silly and technical, and this time was no different. My entry was Kirb's Underwhelming Bowling (as the theme was "NAME's ADJECTIVE NOUN"), an implementation of Rhythm Heaven-style rhythm minigames.
+
+<iframe
+  class="embedded-video"
+  src="https://www.youtube.com/embed/dX-ZKAhE-v8"
+  title="YouTube video player"
+  frameborder="0"
+  allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+  referrerpolicy="strict-origin-when-cross-origin"
+  allowfullscreen
+></iframe>
+
+From my research, the SNES had no games with any rhythm-based gameplay released for it, probably because rhythm games as a whole only took off in the late 90s with PaRappa, Beatmania, and DDR. A quick look at ROM hacks and homebrew stuff turned up one homebrew Guitar Hero game (though I haven't been able to confirm if it's a "true" rhythm game implementation, or just incredibly fiddly frame-based timing. You'll find out why that matters later). It's surprising that there's only one that I could find, since the SNES has a pretty sizeable hacking/homebrew scene.
+
+## How rhythm games work
+
+Rhythm games naturally rely on precise timing between the gameplay and the song. As a broad overview, there's two parts - the song audio itself, and the "chart" which contains information about what the player has to do when. So the implementation sounds straightforward: play the audio, keep a timer, and do a little math (with a known tempo value) to advance through the chart. On modern systems the timer will proabably be directly from whatever's playing the audio, reporting its point in playback.
+
+Actual implementations will vary, but that's the general idea as I understand it.
+
+On the SNES, we hit a few problems with this setup:
+
+- The sound processor is a coprocessor and its data cannot be easily accessed from the CPU, so how do we keep track of where we are in a song?
+- Tempo is in neither beats-per-minute[^1] nor frames, and math to approximate a point in a song from a frame value and known tempo is complex and hard to achieve precision in assembly.
+- Imprecision will cause drift over time, which means we could go out of sync.
+- As a result, there's no good and easy way to keep track of where we are in a song.
+- ... if you stick your console in the freezer, songs will slow down, so it's non-deterministic anyway[^2]
+
+## Talking to the CPU
+
+The SNES's sound module is almost completely separated from the rest of the hardware. The only communication the sound processor (SPC) has with the CPU is 4 one-byte I/O ports (APUIO) memory-mapped on both sides. Communication is one-way (i.e. the CPU can write to a port, but cannot read back what it wrote, and visa versa) and if a read on one side happens at the same time as a write on the other, the data will be corrupt.
+
+There are a variety of protocols to make two-way communication possible without risk of corruption, but thankfully for us it is much easier to do one-way communication. EarthBound uses port 0 for selecting a song, port 1 for playing a sound effect, and port 3 for selecting a music effect. Port 2 is used for the CPU to control noise generation, only ever employed during a final boss cutscene, so I chose port 2 as the one to handle communications.
+
+One byte isn't enough to report a meaningful "progress through song" value since we'd only have a range of 0-255. Instead, I came up with the following:
+
+1. Using an unused command in the music bytecode, each beat a song will report a pre-calculated duration until the following beat in frames, rounded up.
+2. The sound driver will write this value to port 2 when executing the command, alternating the most significant bit every write so the CPU can tell them apart
+3. Every frame, the CPU checks port 2, and if the value is new (MSB different from the last time we read), saves the new value and advances to the next beat of the chart.
+4. The value the CPU just read is decremented every frame, acting as a temporary timer so we can still accept inputs that are slightly early.
+
+This method implicitly solves a lot of problems:
+
+- New code on the sound driver side is minimal. We don't have to keep track of when a beat happens if it's a part of the song bytecode.
+- We don't have to do a lot of really annoying non-integer math in 6502/65816 assembly! Yay! I just wrote a little Python script to get the right value, which then also goes in the song bytecode as the argument of that unused command.
+- Tempo changes are trivial; just put the right "time to next beat" value in the song.
+- Desync is one frame every few beats depending on tempo, and then gets immediately corrected. In other words, the beat is reset when the temporary timer is either at 1 (most of the time) or 0 (only occasionally). I compensated for this in the input window stuff, so it has no bearing on gameplay.
+
+Although it is progressive instead of based on an absolute time value, so long as the CPU doesn't miss ticking for a whole beat, there's no risk of going out of sync.
+
+<CaptionedCode caption="Reading port 2 and checking if we have a new beat">
+```ccs
+// Check SPC
+LDA_al (0x2142) // APUIO2
+AND_i (0xFF)
+CMP_a (ram.bc_last_read_ping)
+BEQ_a (_no_beat)
+
+// New beat, update things
+STA_a (ram.bc_last_read_ping)
+AND_i (0x7F) // remove togglebit
+STA_a (ram.bc_beat_timer)
+STA_a (ram.bc_beat_duration)
+````
+</CaptionedCode>
+
+## Charting
+
+In true 90s fashion, I thought the best way to handle the charting format would be to implement my own little bytecode language and an interpreter. These are just plain fun to do if you know how. I dubbed it "Beatcode" (pun on "bytecode") and it has six instructions:
+
+- `[00] / bc_endbeat` - End of this beat, await next beat
+- `[01 XX YY YY ZZ] / bc_expect` - Expect an input `XX` frames from the start of the beat (accounting for input delay config), with a controller input mask `YY YY` and a userdata value `ZZ` (which ended up going unused)
+- `[02 XX YY YY YY] / bc_effect` - Call the ASM function at address `YY YY YY` at `XX` frames from the start of the beat, ignoring input delay config
+- `[03 XX YY YY YY] / bc_effect_delayed` - Same as above, but account for input delay config
+- `[04 XX XX XX] / bc_goto` - Goto address `XX XX XX`. This was used to create an infinite minigame
+- `[05] / bc_endsong` - End of the chart
+
+The inclusing of those "after *n* frames from the start of the beat" arguments are so we can do things at times other than a whole beat. This also requires a hardcoded, known-in-advance tempo-based value, but we're using those in the song anyway so I decided it wouldn't hurt. It's just for a jam, after all.
+
+## Playback
+
+Everything using Beatcode has to call the "tick" function of the Beatcode interpreter every frame. The interpreter always stays one beat ahead of the actual current position of the song, to allow for inputs that come in slightly early (but are still valid). "Expected inputs" (added by `bc_expect`) and "effects" (added by `bc_expect` and `bc_expect_delayed`) each get added to a small ring buffer, alongside their own delay value plus the recorded "time to next beat" value from the SPC. This timer is then decremented until it hits zero.
+
+For expected inputs, the duration of the input-leniency window is also added (7 frames either side of the beat in my case, for a total of 14). To process inputs, minigames call a function that loops through the ring buffer to find any expected inputs with timers currently in the input-leniency range that match the provided controller input mask. When a match is found, we take the remaining time and use it to access a lookup table containing a rating value of how close we were to being dead-on.[^4] The input is then consumed and cannot be accepted another time. If there's no expected inputs that match, we return 0.
+
+If an expected input's timer runs down without it being consumed, then we enable a flag. Minigames are expected to respond to this flag as a missed input and clear it after doing so.
+
+Effects are a lot simpler, they just run their callback when the timer hits zero and are consumed.
+
+<CaptionedCode caption="The table of input timings">
+```ccs
+// Total duration of input * 2
+// (incl. too-early/late windows)
+define InputLeniency2 = 14
+leniency_table: {
+    byte 0 // miss
+    byte 1 // early
+    byte 1 // early
+    byte 2 // OK
+    byte 2 // OK
+    byte 3 // Ace
+    byte 3 // Ace
+    byte 3 // Ace
+    byte 3 // Ace
+    byte 3 // Ace
+    byte 2 // OK
+    byte 2 // OK
+    byte 4 // late
+    byte 4 // late
+}
+````
+
+</CaptionedCode>
+
+## Minigames
+
+Minigames initialise the Beatcode interpreter with a pointer to the chart and then play a song. From there, pretty much all minigames have to do is tick the Beatcode interpreter every frame, process player input, and respond to missed inputs. This gives minigames quite a lot of flexibility. I used EarthBound's async game-scripting format Actionscript to make creating the minigames relatively easy. And... that's it! Minigames have quite a lot of flexibility with how they implement themselves. They are also able to check when a beat occurs on their own. All of my minigames run a main loop of their own and pretty much don't touch any of the vanilla game's high-level systems (like the overworld or player characters or any of the game state) but all this could be used during real gameplay too.
+
+## Retrospective
+
+Since it was all for a jam and I didn't have a lot of time, I tried not to let myself get caught up on making it a totally generic system. There is plenty of room for improvement and I'm considering turning this into something that can be distributed. However, that'll be tricky since it requires sound driver edits, songs need to be specially set up for it, and minigames have a lot of moving parts. The real dream would be to have MOTHER 3-style rhythm combos in battles, which should now be possible!
+
+---
+
+[^1]: Well, I can't speak for other sound drivers, but EarthBound's N-SPC/kankichi-kun driver is tied to the tick speed of the sound processor. It would be a lot of complex effort for not much benefit even to just approximate BPM and I doubt that there are any drivers that do.
+
+[^2]: The 32000Hz sample rate very slightly varies with hardware model and ambient temperature. Sounds funny but it's true, although it wouldn't have a real impact here, probably. See [this article](https://undisbeliever.net/blog/20250313-smpspeed.html).
+
+[^3]: Not counting lag frames on the CPU side, although I made sure there were none of those anyway. You could probably put the tick logic in the frame interrupt and reduce this problem even further, but I didn't want to mess with that. Also: the simultaneous-read/write corruption I mentioned earlier ORs the old and new read values together, so if that were to happen it would be corrected in the next frame.
+
+[^4]: To be clear, that doesn't mean we have a 14-frame window of good inputs, it just means we have a 14-frame window where expected inputs get consumed. In that window there's "too early", "too late", "OK", and "ace" values.
+
+[^5]: Well, kind of. I did have to edit some things to change which audio channels get set to what volumes, but it was a tiny change.

@@ -2,10 +2,13 @@
 import fs from 'node:fs';
 import { defineConfig } from 'astro/config';
 
+import mdx from '@astrojs/mdx';
+
 // https://astro.build/config
 export default defineConfig({
   site: "https://bitdragon.dev",
   output: "static",
+
   markdown: {
     shikiConfig: {
       theme: 'catppuccin-mocha',
@@ -17,4 +20,6 @@ export default defineConfig({
       }
     },
   },
+
+  integrations: [mdx()],
 });

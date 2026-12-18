@@ -1,9 +1,9 @@
 ---
 import LilBox from "/src/components/LilBox.astro"
-const { src, artist, url, comment } = Astro.props;
+const { src, artist, url, comment, bigsrc } = Astro.props;
 ---
 <LilBox class="gallery-item">
-    <img src={src}>
+    <img src={src} data-bigsrc={bigsrc}>
     <LilBox class="gallery-hover">
         <p>
             Artist: { url ? <a href={url}>{artist}</a> : artist }

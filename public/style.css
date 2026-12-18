@@ -199,6 +199,11 @@ img {
     text-wrap: pretty;
 }
 
+.text-article p,
+.text-article li {
+    line-height: 1.8rem;
+}
+
 /* Don't include the article column padding for mobile screens */
 @media(max-width: 991px) {
     .text-article {

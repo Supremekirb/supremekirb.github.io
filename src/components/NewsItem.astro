@@ -1,0 +1,15 @@
+---
+import RuleTitle from "/src/components/RuleTitle.astro"
+
+const { title, date, url } = Astro.props;
+---
+<RuleTitle text={title + ` <em style="color: var(--ebgrey); font-size: 80%; white-space: nowrap;">${date}</em>`} />
+<div>
+    <slot style="margin-top: 0px;" />
+    {url && <a href={url}>Read now!</a>}
+</div>
+<style>
+div {
+    padding-left: 1em;
+}
+</style>
